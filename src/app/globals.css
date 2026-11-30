@@ -23,6 +23,7 @@
   --line: #E9D9C1;
   --gold: #A66A19;
   --gold-2: #C18A3A;
+  --gold-1: #A66A19;
   --gold-soft: #EBD4AC;
   --gold-deep: #A66A19;
   --steel: #A66A19;
@@ -44,6 +45,7 @@
   --line: #55402A;
   --gold: #D9A044;
   --gold-2: #B77A28;
+  --gold-1: #D9A044;
   --gold-soft: #E9C17A;
   --gold-deep: #E9C17A;
   --steel: #D9A044;
@@ -1206,6 +1208,17 @@ html.lang-bn .hero-title { font-family: "SolaimanLipi", sans-serif; letter-spaci
 .dark .gold-contrast-text { color: #201405; }
 .gold-contrast-icon { color: #FFF9EC; }
 .dark .gold-contrast-icon { color: #201405; }
+
+/* ---------- Announcement title: gold gradient text, readable in
+   both themes (deep gold on the light card, pale gold on the dark
+   card). The plain inherited --text title looked white/washed-out,
+   so the title gets an explicit colorful treatment. ---------- */
+.announce-title {
+  background: linear-gradient(92deg, var(--gold-deep), var(--gold) 55%, var(--gold-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 
 /* ---------- Chat: dotted backdrop + slide-in bubbles ---------- */
 .chat-bg {

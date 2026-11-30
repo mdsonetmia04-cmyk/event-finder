@@ -166,20 +166,20 @@ export function NotificationPopup() {
           style={{ background: "linear-gradient(135deg, var(--gold-2), var(--gold-1))" }}
         >
           <button
-            className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-black/15 text-white transition hover:bg-black/25"
+            className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-black/15 gold-contrast-text transition hover:bg-black/25"
             onClick={advance}
             aria-label={t.auth.close}
           >
             <X size={15} />
           </button>
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 text-white">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 gold-contrast-text">
             <BellRing size={22} />
           </span>
-          <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.22em] text-white/85">
+          <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.22em] gold-contrast-text">
             {t.notif.title}
             {current.user_id ? ` · ${t.alert.privateShort}` : ""}
           </p>
-          <h2 className="font-serif-d mt-1 text-2xl font-semibold leading-snug text-white">{title}</h2>
+          <h2 className="font-serif-d mt-1 text-2xl font-semibold leading-snug gold-contrast-text">{title}</h2>
         </div>
         <div className="px-6 py-5">
           {current.user_id && (

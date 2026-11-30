@@ -53,7 +53,7 @@ export default function AnnouncementsPage() {
                   <BellRing size={18} />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="font-serif-d text-lg font-semibold leading-snug">
+                  <h2 className="announce-title font-serif-d text-lg font-semibold leading-snug">
                     {lang === "bn" ? n.title_bn || n.title : n.title_en || n.title}
                   </h2>
                   {n.user_id && (

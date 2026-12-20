@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, BellDot, BellRing, KeyRound, MessageCircle, Search, Send, ShieldCheck, Trash2, X, XCircle } from "lucide-react";
+import { BadgeCheck, BellDot, BellRing, KeyRound, MessageCircle, Paperclip, Search, Send, ShieldCheck, Trash2, X, XCircle } from "lucide-react";
 import { useAuth } from "@/components/AuthContext";
 import { AdminInbox } from "@/components/AdminChat";
 import { getSupabase } from "@/lib/supabase";
@@ -343,6 +343,9 @@ interface AdminNotification {
   created_at: string;
   active: boolean;
   user_id: string | null;
+  attachment_name?: string | null;
+  attachment_path?: string | null;
+  attachment_size?: number | null;
 }
 
 /** Full student info popup — opened by clicking a student's name anywhere
@@ -545,6 +548,9 @@ function AdminNotifications({ users }: { users: Profile[] }) {
   const [titleBn, setTitleBn] = useState("");
   const [bodyBn, setBodyBn] = useState("");
   const [sending, setSending] = useState(false);
+  const [attachFile, setAttachFile] = useState<File | null>(null);
+  const [attachErr, setAttachErr] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const load = async () => {
     const supabase = getSupabase();
@@ -572,15 +578,56 @@ function AdminNotifications({ users }: { users: Profile[] }) {
   const enDone = titleEn.trim() && bodyEn.trim();
   const bnDone = titleBn.trim() && bodyBn.trim();
 
+  const pickFile = (f: File | null) => {
+    setAttachErr(null);
+    if (!f) {
+      setAttachFile(null);
+      return;
+    }
+    const okExt = /\.(txt|md|pdf|doc|docx|xls|xlsx|ppt|pptx|csv|zip|png|jpg|jpeg|gif|webp)$/i;
+    if (!okExt.test(f.name)) {
+      setAttachErr(t.notif.badType);
+      return;
+    }
+    if (f.size > 5 * 1024 * 1024) {
+      setAttachErr(t.notif.tooBig);
+      return;
+    }
+    setAttachFile(f);
+  };
+
   const publish = async () => {
     const supabase = getSupabase();
     if (!supabase || sending || (!enDone && !bnDone)) return;
     setSending(true);
+    setAttachErr(null);
     const te = titleEn.trim().slice(0, 200);
     const be = bodyEn.trim().slice(0, 2000);
     const tb = titleBn.trim().slice(0, 200);
     const bb = bodyBn.trim().slice(0, 2000);
-    await supabase.from("admin_notifications").insert({
+
+    // Optional attachment: upload first, then reference it on the row.
+    let attachment: { attachment_name: string; attachment_path: string; attachment_mime: string; attachment_size: number } | null = null;
+    if (attachFile) {
+      const safe = attachFile.name.replace(/[^A-Za-z0-9._-]+/g, "_");
+      const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}/${safe}`;
+      const { error: upErr } = await supabase.storage
+        .from("announcements")
+        .upload(path, attachFile, { contentType: attachFile.type || "text/plain", upsert: false });
+      if (upErr) {
+        setAttachErr(t.notif.uploadFailed);
+        setSending(false);
+        return;
+      }
+      attachment = {
+        attachment_name: attachFile.name.slice(0, 200),
+        attachment_path: path,
+        attachment_mime: attachFile.type || "text/plain",
+        attachment_size: attachFile.size,
+      };
+    }
+
+    const { error } = await supabase.from("admin_notifications").insert({
       // legacy single-language columns keep the first available version
       title: te || tb,
       body: be || bb,
@@ -589,11 +636,20 @@ function AdminNotifications({ users }: { users: Profile[] }) {
       title_bn: tb || null,
       body_bn: bb || null,
       active: true,
+      ...(attachment ?? {}),
     });
+    if (error) {
+      if (attachment) await supabase.storage.from("announcements").remove([attachment.attachment_path]);
+      setAttachErr(t.notif.uploadFailed);
+      setSending(false);
+      return;
+    }
     setTitleEn("");
     setBodyEn("");
     setTitleBn("");
     setBodyBn("");
+    setAttachFile(null);
+    if (fileRef.current) fileRef.current.value = "";
     await load();
     setSending(false);
   };
@@ -601,7 +657,11 @@ function AdminNotifications({ users }: { users: Profile[] }) {
   const remove = async (id: string) => {
     const supabase = getSupabase();
     if (!supabase) return;
+    const item = items.find((n) => n.id === id);
     await supabase.from("admin_notifications").delete().eq("id", id);
+    if (item?.attachment_path) {
+      await supabase.storage.from("announcements").remove([item.attachment_path]);
+    }
     // Also clear it from every visitor's dismissed cache effect: nothing needed,
     // the popup only shows active notifications fetched live.
     await load();
@@ -646,6 +706,36 @@ function AdminNotifications({ users }: { users: Profile[] }) {
           maxLength={2000}
           onChange={(e) => setBodyBn(e.target.value)}
         />
+        <div className="mt-1">
+          <input
+            ref={fileRef}
+            type="file"
+            className="hidden"
+            accept=".txt,.md,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.zip,.png,.jpg,.jpeg,.gif,.webp"
+            onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+          />
+          {attachFile ? (
+            <div className="flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-bold" style={{ background: "var(--surface2)", color: "var(--gold-deep)", border: "1px solid var(--gold)" }}>
+              <Paperclip size={15} className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{attachFile.name}</span>
+              <span className="shrink-0 text-[11px] font-semibold tabular-nums">{Math.max(1, Math.round(attachFile.size / 1024))} KB</span>
+              <button
+                className="btn btn-ghost !px-2 !py-1"
+                title={t.notif.removeFile}
+                aria-label={t.notif.removeFile}
+                onClick={() => { pickFile(null); if (fileRef.current) fileRef.current.value = ""; }}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          ) : (
+            <button className="btn btn-ghost" onClick={() => fileRef.current?.click()}>
+              <Paperclip size={14} /> {t.notif.attach}
+            </button>
+          )}
+          <p className="mt-1.5 text-[11px]" style={{ color: "var(--muted)" }}>{t.notif.attachHint}</p>
+          {attachErr && <p className="mt-1 text-xs font-semibold" style={{ color: "#C0392B" }}>{attachErr}</p>}
+        </div>
         <div>
           <button className="btn btn-gold" onClick={publish} disabled={sending || (!enDone && !bnDone)}>
             <BellRing size={14} /> {t.notif.publish}
@@ -664,6 +754,11 @@ function AdminNotifications({ users }: { users: Profile[] }) {
                   </p>
                 )}
                 <p className="mt-0.5 line-clamp-2 text-xs" style={{ color: "var(--muted)" }}>{n.body_en || n.body_bn || n.body}</p>
+                {n.attachment_name && (
+                  <p className="mt-1 flex items-center gap-1 text-xs font-bold" style={{ color: "var(--gold-deep)" }}>
+                    <Paperclip size={12} /> {n.attachment_name}
+                  </p>
+                )}
                 <p className="mt-1 flex items-center gap-2 text-[10px] tabular-nums" style={{ color: "var(--muted)" }}>
                   <span>
                     {new Date(n.created_at).toLocaleString(lang === "bn" ? "bn-BD" : "en-US", {

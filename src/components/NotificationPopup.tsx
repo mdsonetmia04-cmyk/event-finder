@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, BellDot, BellRing, CheckCheck, X } from "lucide-react";
+import { ArrowRight, BellDot, BellRing, CheckCheck, Download, Paperclip, X } from "lucide-react";
 import { useAuth } from "./AuthContext";
 import { useLang } from "@/i18n/LanguageContext";
 import { getSupabase } from "@/lib/supabase";
@@ -16,6 +16,42 @@ export interface SiteNotification {
   body_bn?: string | null;
   created_at: string;
   user_id?: string | null;
+  attachment_name?: string | null;
+  attachment_path?: string | null;
+  attachment_size?: number | null;
+}
+
+/** Columns for announcement queries, with attachment fields. */
+export const NOTIF_COLUMNS =
+  "id, title, body, title_en, body_en, title_bn, body_bn, created_at, user_id, attachment_name, attachment_path, attachment_size";
+export const NOTIF_COLUMNS_LEGACY =
+  "id, title, body, title_en, body_en, title_bn, body_bn, created_at, user_id";
+
+/** Direct-download link for an announcement attachment: clicking the file
+    name downloads it straight away (Supabase ?download= sets the filename
+    and content-disposition). Renders nothing without an attachment. */
+export function AttachmentLink({ n, label }: { n: SiteNotification; label: string }) {
+  if (!n.attachment_path || !n.attachment_name) return null;
+  const supabase = getSupabase();
+  if (!supabase) return null;
+  const url = supabase.storage
+    .from("announcements")
+    .getPublicUrl(n.attachment_path, { download: n.attachment_name }).data.publicUrl;
+  const kb = n.attachment_size ? Math.max(1, Math.round(n.attachment_size / 1024)) : null;
+  return (
+    <a
+      href={url}
+      download={n.attachment_name}
+      className="mt-3 flex items-center gap-2.5 rounded-xl px-3.5 py-3 text-sm font-bold transition hover:opacity-85"
+      style={{ background: "var(--surface2)", color: "var(--gold-deep)", border: "1px solid var(--gold)" }}
+      title={label}
+    >
+      <Paperclip size={16} className="shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{n.attachment_name}</span>
+      {kb !== null && <span className="shrink-0 text-[11px] font-semibold tabular-nums">{kb} KB</span>}
+      <Download size={16} className="shrink-0" />
+    </a>
+  );
 }
 
 const DISMISSED_KEY = "ssi-notif-dismissed";
@@ -81,21 +117,25 @@ export function NotificationPopup() {
   const load = useCallback(async () => {
     const supabase = getSupabase();
     if (!supabase) return;
-    const [{ data: notifs }, { data: reads }] = await Promise.all([
+    const fetchNotifs = (cols: string) =>
       supabase
         .from("admin_notifications")
-        .select("id, title, body, title_en, body_en, title_bn, body_bn, created_at, user_id")
+        .select(cols)
         .eq("active", true)
         .order("created_at", { ascending: false })
-        .limit(10),
-      supabase.from("notification_reads").select("notification_id"),
-    ]);
+        .limit(10);
+    let { data: notifs, error: notifErr } = await fetchNotifs(NOTIF_COLUMNS);
+    if (notifErr) {
+      // Attachment migration not run yet — fall back to legacy columns.
+      ({ data: notifs } = await fetchNotifs(NOTIF_COLUMNS_LEGACY));
+    }
+    const { data: reads } = await supabase.from("notification_reads").select("notification_id");
     if (!notifs) return;
     const readIds = new Set([
       ...((reads ?? []).map((r: { notification_id: string }) => r.notification_id)),
       ...getDismissed(),
     ]);
-    const fresh = (notifs as SiteNotification[]).filter((n) => !readIds.has(n.id));
+    const fresh = (notifs as unknown as SiteNotification[]).filter((n) => !readIds.has(n.id));
     setQueue(fresh);
     // Mark the first one read the moment it is shown.
     if (fresh.length > 0) markRead(fresh[0].id);
@@ -190,6 +230,7 @@ export function NotificationPopup() {
           <p className="whitespace-pre-wrap text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
             {body}
           </p>
+          <AttachmentLink n={current} label={t.notif.download} />
           <p className="mt-3 text-[11px] tabular-nums" style={{ color: "var(--muted)" }}>
             {new Date(current.created_at).toLocaleString(lang === "bn" ? "bn-BD" : "en-US", {
               day: "numeric",

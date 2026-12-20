@@ -6,7 +6,7 @@ import { SectionHeader, EmptyState } from "@/components/ui";
 import { CardSkeleton } from "@/components/Skeleton";
 import { useLang } from "@/i18n/LanguageContext";
 import { getSupabase } from "@/lib/supabase";
-import type { SiteNotification } from "@/components/NotificationPopup";
+import { AttachmentLink, NOTIF_COLUMNS, NOTIF_COLUMNS_LEGACY, type SiteNotification } from "@/components/NotificationPopup";
 
 export default function AnnouncementsPage() {
   const { t, lang } = useLang();
@@ -19,16 +19,21 @@ export default function AnnouncementsPage() {
       setLoading(false);
       return;
     }
-    supabase
-      .from("admin_notifications")
-      .select("id, title, body, title_en, body_en, title_bn, body_bn, created_at, user_id")
-      .eq("active", true)
-      .order("created_at", { ascending: false })
-      .limit(50)
-      .then(({ data }) => {
-        if (data) setItems(data as SiteNotification[]);
-        setLoading(false);
-      });
+    const fetchItems = (cols: string) =>
+      supabase
+        .from("admin_notifications")
+        .select(cols)
+        .eq("active", true)
+        .order("created_at", { ascending: false })
+        .limit(50);
+    fetchItems(NOTIF_COLUMNS).then(async ({ data, error }) => {
+      if (error) {
+        // Attachment migration not run yet — legacy columns still work.
+        ({ data } = await fetchItems(NOTIF_COLUMNS_LEGACY));
+      }
+      if (data) setItems(data as unknown as SiteNotification[]);
+      setLoading(false);
+    });
   }, []);
 
   return (
@@ -75,6 +80,7 @@ export default function AnnouncementsPage() {
               <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
                 {lang === "bn" ? n.body_bn || n.body : n.body_en || n.body}
               </p>
+              <AttachmentLink n={n} label={t.notif.download} />
             </article>
           ))}
         </div>
